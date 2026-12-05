@@ -1,0 +1,19 @@
+# Personal, machine-specific output: never commit (usernames, emails, installed software, registry backups)
+reports/*
+!reports/README.md
+
+# Backups, logs and exports that scripts may create
+*.reg
+*.log
+*-log*.txt
+*.csv
+*.xml
+backups/
+
+# OS / editor noise
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.tmp
