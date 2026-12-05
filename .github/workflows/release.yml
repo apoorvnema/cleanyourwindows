@@ -14,9 +14,9 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
 
@@ -51,7 +51,7 @@ jobs:
           if ($p.ExitCode -ne 0) { exit 1 }
           if (-not (Test-Path "$env:USERPROFILE\Documents\cleanyourwindows\scripts\PC-Tools.ps1")) { "scripts not extracted"; exit 1 }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: cleanyourwindows
           path: dist/*
