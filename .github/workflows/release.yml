@@ -45,8 +45,11 @@ jobs:
       - name: Smoke test the exe
         shell: pwsh
         run: |
-          ./dist/cleanyourwindows.exe s
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # GUI app: with an argument it runs headless; Start-Process -Wait to get the exit code
+          $p = Start-Process ./dist/cleanyourwindows.exe -ArgumentList 's' -Wait -PassThru
+          "exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (-not (Test-Path "$env:USERPROFILE\Documents\cleanyourwindows\scripts\PC-Tools.ps1")) { "scripts not extracted"; exit 1 }
 
       - uses: actions/upload-artifact@v4
         with:

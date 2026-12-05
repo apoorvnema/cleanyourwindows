@@ -165,8 +165,8 @@ function Show-Status {
   "Power      : $(Get-PowerText)"
   $b = Get-CimInstance Win32_Battery -EA 0 | Select-Object -First 1
   if ($b) { "Battery    : $($b.EstimatedChargeRemaining)% " + $(if ($b.BatteryStatus -eq 2) { '(plugged in)' } else { '(on battery)' }) }
-  Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null -and ($_.Used + $_.Free) -gt 0 } | ForEach-Object {
-    "Drive {0}:   {1:N1} GB free of {2:N0} GB" -f $_.Name, ($_.Free / 1GB), (($_.Used + $_.Free) / 1GB)
+  Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Name.Length -eq 1 -and $_.Used -ne $null -and ($_.Used + $_.Free) -gt 0 } | ForEach-Object {
+    "Drive {0}:   : {1:N1} GB free of {2:N0} GB" -f $_.Name, ($_.Free / 1GB), (($_.Used + $_.Free) / 1GB)
   }
   "Spotify    : $(Get-SpotifyState)"
 }

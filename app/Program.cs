@@ -1,68 +1,100 @@
-// cleanyourwindows.exe - single-file launcher.
-// The PowerShell scripts are embedded in this exe. On start they are written to
-// %LOCALAPPDATA%\cleanyourwindows\<version>\ and the PC-Tools menu is opened in this console.
-// Analysis reports are saved to Documents\cleanyourwindows\reports\<X>-drive\.
+// cleanyourwindows.exe
+// Double-click: opens the GUI.  With an argument (e.g. "cleanyourwindows.exe 5"): runs that PC-Tools
+// option without the GUI (handy for desktop shortcuts) and prints the result if started from a console.
 //
-//   cleanyourwindows.exe        open the menu
-//   cleanyourwindows.exe 5      run one menu option directly (e.g. 5 = max performance)
+// The PowerShell scripts and PROMPT.md are embedded in this exe. On start they are written to
+// Documents\cleanyourwindows\ (scripts\, PROMPT.md); analysis reports go to Documents\cleanyourwindows\reports\.
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Forms;
 
-internal static class Program
+namespace CleanYourWindows
 {
-    private static readonly string[] Scripts = { "PC-Tools.ps1", "Analyze-PC.ps1" };
-
-    private static int Main(string[] args)
+    internal static class Program
     {
-        try
-        {
-            Console.Title = "cleanyourwindows";
-            var asm = Assembly.GetExecutingAssembly();
-            var version = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
-            var plus = version.IndexOf('+');
-            if (plus > 0) version = version.Substring(0, plus);
+        internal static readonly string[] Embedded = { "PC-Tools.ps1", "Analyze-PC.ps1", "PROMPT.md" };
+        internal static string WorkDir, ScriptsDir, ReportsDir, Version;
 
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "cleanyourwindows", version);
-            Directory.CreateDirectory(dir);
-            foreach (var name in Scripts)
+        [DllImport("kernel32.dll")] private static extern bool AttachConsole(int pid);
+        [DllImport("user32.dll")] private static extern bool SetProcessDPIAware();
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            try { Prepare(); }
+            catch (Exception ex) { MessageBox.Show("Could not prepare files: " + ex.Message, "cleanyourwindows", MessageBoxButtons.OK, MessageBoxIcon.Error); return 1; }
+
+            if (args.Length > 0) return RunHeadless(args[0]);
+
+            if (Environment.OSVersion.Version.Major >= 6) SetProcessDPIAware();
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new MainForm());
+            return 0;
+        }
+
+        private static void Prepare()
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            Version = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
+            var plus = Version.IndexOf('+');
+            if (plus > 0) Version = Version.Substring(0, plus);
+
+            WorkDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "cleanyourwindows");
+            ScriptsDir = Path.Combine(WorkDir, "scripts");
+            ReportsDir = Path.Combine(WorkDir, "reports");
+            Directory.CreateDirectory(ScriptsDir);
+            Directory.CreateDirectory(ReportsDir);
+            foreach (var name in Embedded)
             {
+                var target = name.EndsWith(".ps1") ? Path.Combine(ScriptsDir, name) : Path.Combine(WorkDir, name);
                 using (var s = asm.GetManifestResourceStream(name))
                 {
-                    if (s == null) throw new InvalidOperationException("Missing embedded script " + name);
-                    using (var f = File.Create(Path.Combine(dir, name))) s.CopyTo(f);
+                    if (s == null) throw new InvalidOperationException("Missing embedded file " + name);
+                    using (var f = File.Create(target)) s.CopyTo(f);
                 }
             }
+        }
 
-            var reports = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "cleanyourwindows", "reports");
+        internal static string ReadEmbedded(string name)
+        {
+            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+            using (var r = new StreamReader(s, Encoding.UTF8)) return r.ReadToEnd();
+        }
+
+        internal static ProcessStartInfo PowerShell(string script, string arguments)
+        {
             var ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
             if (!File.Exists(ps)) ps = "powershell.exe";
-
-            var arguments = new StringBuilder();
-            arguments.Append("-NoProfile -ExecutionPolicy Bypass -File \"").Append(Path.Combine(dir, "PC-Tools.ps1")).Append('"');
-            if (args.Length > 0) arguments.Append(' ').Append(args[0].Replace("\"", ""));
-
-            var psi = new ProcessStartInfo(ps, arguments.ToString()) { UseShellExecute = false };
-            psi.EnvironmentVariables["CYW_REPORTS"] = reports;
-            psi.EnvironmentVariables["CYW_OPEN_REPORT"] = "1";
-
-            Console.WriteLine("cleanyourwindows " + version + "  -  reports: " + reports);
-            using (var p = Process.Start(psi))
+            var path = Path.Combine(ScriptsDir, script).Replace("'", "''");
+            var cmd = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; & '" + path + "' " + arguments;
+            var psi = new ProcessStartInfo(ps, "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"" + cmd.Replace("\"", "\\\"") + "\"")
             {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+                WorkingDirectory = WorkDir
+            };
+            psi.EnvironmentVariables["CYW_REPORTS"] = ReportsDir;
+            return psi;
+        }
+
+        private static int RunHeadless(string action)
+        {
+            var attached = AttachConsole(-1);
+            var safe = new StringBuilder();
+            foreach (var c in action) if (char.IsLetterOrDigit(c)) safe.Append(c);
+            using (var p = Process.Start(PowerShell("PC-Tools.ps1", safe.ToString())))
+            {
+                var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
                 p.WaitForExit();
+                if (attached) Console.WriteLine(Environment.NewLine + output);
                 return p.ExitCode;
             }
-        }
-        catch (Exception ex)
-        {
-            Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine("cleanyourwindows failed: " + ex.Message);
-            Console.ResetColor();
-            Console.WriteLine("Press Enter to close.");
-            Console.ReadLine();
-            return 1;
         }
     }
 }

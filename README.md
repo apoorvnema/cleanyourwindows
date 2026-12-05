@@ -2,17 +2,28 @@
 
 Simple, safe, reversible clean-up and tuning for Windows 10/11 laptops and PCs. Plain PowerShell, no installs, no admin needed for the everyday tools.
 
-## Fastest way: download the exe
+## Fastest way: download the app
 
-1. Open **[Releases](https://github.com/apoorvnema/cleanyourwindows/releases/latest)** and download **`cleanyourwindows.exe`** (about 40 KB).
-2. Double-click it. The menu below opens. You don't need to download the code.
-   - Run one action directly: `cleanyourwindows.exe 5` (for example in a desktop shortcut).
-   - Analysis reports are saved to `Documents\cleanyourwindows\reports\<X>-drive\`.
-   - The exe isn't code-signed, so Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**. You can check the file against `SHA256SUMS.txt` on the release page: `Get-FileHash .\cleanyourwindows.exe`.
-   - It needs .NET Framework 4.8, which is built into Windows 10 (1903 and later) and Windows 11.
+1. Open **[Releases](https://github.com/apoorvnema/cleanyourwindows/releases/latest)** and download **`cleanyourwindows.exe`** (under 100 KB, nothing to install). You don't need the source code.
+2. Double-click it. A window opens with:
+   - **Clean up**: caches, developer caches, browser caches (all profiles), or everything
+   - **Power mode**: max performance, normal, max battery
+   - **Spotify auto-update**: block / allow
+   - **Analyze a drive**: a read-only report saved to `Documents\cleanyourwindows\reports\<X>-drive\`
+   - **Copy AI prompt**: copies the AI prompt for the selected drive
+   - **Open Claude session**: opens [Claude Code](https://claude.com/claude-code) in `Documents\cleanyourwindows` with that prompt. If Claude Code isn't installed, it copies the prompt and opens claude.ai
+   - live output, plus the current power plan, battery, free space and Spotify state
+3. To use it as a shortcut without the window: `cleanyourwindows.exe 5` runs option 5 (max performance) directly.
+
+Notes:
+- The exe isn't code-signed, so Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**. You can check the file against `SHA256SUMS.txt` on the release page with `Get-FileHash .\cleanyourwindows.exe`.
+- It needs .NET Framework 4.8, which is built into Windows 10 (1903 and later) and Windows 11.
+- The exe contains the same scripts as this repo and writes them to `Documents\cleanyourwindows\scripts\` when it starts.
+
+### Or use the scripts directly
 
 - **`Analyze.cmd`**: a **read-only** health report for any drive (space hogs, big files, duplicates, caches, startup apps, background services, ads settings, preinstalled apps). It changes nothing.
-- **`PC-Tools.cmd`**: a one-click menu to clear caches, clear browser caches across all profiles, switch between max performance, normal and max battery, and block or allow Spotify auto-update.
+- **`PC-Tools.cmd`**: the same actions as the app, as a text menu. It can clear caches, clear browser caches across all profiles, switch between max performance, normal and max battery, and block or allow Spotify auto-update.
 - **`PROMPT.md`**: a ready-made prompt for an AI coding agent (Claude Code, Copilot, Cursor and similar). It makes the agent analyse your PC first, explain everything, change only what you approve, and keep a change log.
 
 > Never touched by anything here: Windows Update, Microsoft Defender, Microsoft Store, Edge WebView2, core Windows services, your documents, browser logins, cookies, history and passwords.
@@ -75,7 +86,7 @@ cleanyourwindows/
 ├─ scripts/
 │  ├─ PC-Tools.ps1
 │  └─ Analyze-PC.ps1
-├─ app/                  cleanyourwindows.exe source (C#, embeds the scripts)
+├─ app/                  cleanyourwindows.exe source (C# WinForms, .NET Framework 4.8; embeds the scripts and PROMPT.md)
 ├─ .github/workflows/    release.yml: builds the exe when a v* tag is pushed
 └─ reports/              YOUR results, one folder per drive. Git-ignored, stays private
    ├─ C-drive/
