@@ -1,17 +1,33 @@
 # Starting prompt for an AI agent
 
-Copy everything below the line into your AI coding agent (Claude Code, Copilot agent mode, Cursor...) with this folder open.
+Copy everything below the line into an AI agent that can run commands on your PC (Claude Code, Copilot agent mode, Cursor...).
+The `cleanyourwindows.exe` button **Copy AI prompt** does this for you and fills in the drive.
+It works on its own: the agent doesn't need this repository, because it downloads the one script it needs from GitHub.
 Change the drive letter in the first line. Do one drive per session: the system drive first, then the others.
 
 ---
 
 **Target drive: `C:`** (system drive; for a data drive write `D:` and so on)
 
-Analyze my Windows PC for the target drive above. Use the tools in this repository (`scripts/Analyze-PC.ps1`, `scripts/PC-Tools.ps1`) where they help.
+Analyze my Windows PC for the target drive above.
+
+**Tools:** the read-only analyzer from https://github.com/apoorvnema/cleanyourwindows.
+- If that repository is already open in your workspace, use `scripts\Analyze-PC.ps1` from it.
+- Otherwise download it into a temp folder (it changes nothing; read it before running if you like):
+  ```powershell
+  $d = Join-Path $env:TEMP 'cleanyourwindows'; New-Item -ItemType Directory -Force $d | Out-Null
+  Invoke-WebRequest https://raw.githubusercontent.com/apoorvnema/cleanyourwindows/main/scripts/Analyze-PC.ps1 -OutFile "$d\Analyze-PC.ps1"
+  ```
+
+**Where to save:** `Documents\cleanyourwindows\reports\<letter>-drive\` (create it if missing). Inside the repository, use `reports\<letter>-drive\` instead.
 
 **Phase 1: analysis only.**
 1. **Do not modify, uninstall, disable or delete anything yet.**
-2. Run `powershell -ExecutionPolicy Bypass -File scripts\Analyze-PC.ps1 -Drive <letter>` and read the report. Then investigate further with your own read-only commands.
+2. Run the analyzer and read its report, then investigate further with your own read-only commands:
+   ```powershell
+   $env:CYW_REPORTS = "$HOME\Documents\cleanyourwindows\reports"
+   powershell -ExecutionPolicy Bypass -File "<path to>\Analyze-PC.ps1" -Drive <letter>
+   ```
 3. For the **system drive**, look at:
    - preinstalled apps
    - startup programs
@@ -31,7 +47,7 @@ Analyze my Windows PC for the target drive above. Use the tools in this reposito
    - leftovers of uninstalled software
    - game libraries, VM disks, Android emulator images and build outputs
    - what is safe to move, archive or delete
-5. Write the findings to `reports/<letter>-drive/PC-Optimization-Report.md`, grouped as:
+5. Write the findings to `PC-Optimization-Report.md` in the save folder above, grouped as:
    - 🟢 **Low-risk**: safe to change, and why
    - 🟡 **Needs review**: depends on how I use the PC; ask me
    - 🔴 **Avoid**: don't change, and why
@@ -43,7 +59,7 @@ Analyze my Windows PC for the target drive above. Use the tools in this reposito
    - create a System Restore point
    - export every registry key you will change (`.reg`)
    - save service start types (`.csv`) and scheduled tasks (`.xml`)
-   - put all of these in `reports/<letter>-drive/backups/<date>/`
+   - put all of these in `backups\<date>\` inside the save folder
 2. **Prefer reversible actions:**
    - disable rather than delete
    - set services to Manual rather than Disabled

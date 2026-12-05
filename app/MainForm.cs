@@ -61,13 +61,15 @@ namespace CleanYourWindows
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(0, 0, 8, 0) };
             body.Controls.Add(left, 0, 0);
 
-            left.Controls.Add(CardPanel("Clean up", "Only caches and temp files. Logins, cookies, history and documents are never touched.",
+            left.Controls.Add(CardPanel("Clean up", "Caches and empty space only. Your files, logins and games are kept.",
                 Btn("Clean caches", Blue, "Temp files, crash dumps, GPU shader caches, INet cache", () => RunTool("1")),
                 Btn("+ Developer caches", Blue, "Also npm, pip, yarn, Gradle, Playwright, pnpm, NuGet, Go (re-downloaded on next build)", () => RunTool("2")),
                 Btn("Browser caches", Blue, "Chrome, Edge, Brave, Vivaldi, Firefox - all profiles. Closes the browsers first.", () => { if (Confirm("This closes Chrome, Edge, Brave, Vivaldi and Firefox.\nTabs come back with Ctrl+Shift+T.\n\nContinue?")) RunTool("3"); }),
-                Btn("Clean everything", Green, "Caches + browser caches together (closes browsers)", () => { if (Confirm("This closes your browsers and clears all caches.\n\nContinue?")) RunTool("4"); })));
+                Btn("Clean everything", Green, "Caches + browser caches together (closes browsers)", () => { if (Confirm("This closes your browsers and clears all caches.\n\nContinue?")) RunTool("4"); }),
+                Btn("Game launcher caches", Blue, "Steam, Epic and Ubisoft web/download caches and logs. Games and saves are never touched. Closes the launchers.", () => { if (Confirm("This closes Steam, Epic and Ubisoft Connect if they are open.\n\nContinue?")) RunTool("g"); }),
+                Btn("Compact WSL disks", Purple, "Finds every WSL distro and Docker disk, trims free space, shuts WSL down and compacts the .vhdx files. Nothing inside is deleted. One admin (UAC) prompt.", () => { if (Confirm("This shuts down WSL and closes Docker Desktop, then compacts the virtual disks.\nYou'll get one admin prompt; big disks take several minutes.\n\nContinue?")) RunTool("w"); })));
 
-            left.Controls.Add(CardPanel("Power mode", "Laptop apps like Armoury Crate or Vantage may switch this back when you change their mode.",
+            left.Controls.Add(CardPanel("Power mode", "Armoury Crate, Vantage and similar apps may switch this back.",
                 Btn("Max performance", Red, "High/Ultimate Performance plan, or the 'Best performance' power mode. Use on charger.", () => RunTool("5")),
                 Btn("Normal", Slate, "Balanced - recommended day to day", () => RunTool("6")),
                 Btn("Max battery", Green, "Power Saver plan, or the 'Best power efficiency' power mode", () => RunTool("7"))));
@@ -81,9 +83,9 @@ namespace CleanYourWindows
             foreach (var d in DriveInfo.GetDrives().Where(x => x.DriveType == DriveType.Fixed && x.IsReady))
                 _drive.Items.Add(d.Name.TrimEnd('\\'));
             if (_drive.Items.Count > 0) _drive.SelectedIndex = 0;
-            _tips.SetToolTip(_drive, "Drive used by Analyze, and by Copy AI prompt / Open Claude session (top right)");
+            _tips.SetToolTip(_drive, "Drive used by Analyze and by Copy AI prompt (top right)");
 
-            left.Controls.Add(CardPanel("Analyze a drive (read-only)", "Markdown report of space hogs, big files, rebuildable dev folders, startup apps, services and ad settings. Also picks the drive for the AI buttons.",
+            left.Controls.Add(CardPanel("Analyze a drive (read-only)", "Report of space hogs, big files, dev folders, startup apps and more.",
                 _drive,
                 Btn("Analyze", Purple, "Takes 1-5 minutes. Changes nothing.", () => RunAnalyze()),
                 Btn("Open reports", Slate, Program.ReportsDir, () => Process.Start("explorer.exe", "\"" + Program.ReportsDir + "\""))));
@@ -92,7 +94,7 @@ namespace CleanYourWindows
             body.Controls.Add(BuildLog(), 1, 0);
             root.Controls.Add(BuildFooter(), 0, 2);
 
-            Shown += (s, e) => { Log("Ready. Files are in " + Program.WorkDir, Muted); RefreshStatus(); };
+            Shown += (s, e) => { Log("Ready. Reports are saved to " + Program.ReportsDir, Muted); RefreshStatus(); };
         }
 
         // ---------------- layout helpers ----------------
@@ -110,8 +112,7 @@ namespace CleanYourWindows
             _status.Margin = new Padding(30, 2, 10, 0); _status.Text = "Reading status...";
             p.Controls.Add(_status, 1, 0);
             var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Header, Anchor = AnchorStyles.Right, Margin = new Padding(0) };
-            actions.Controls.Add(Btn("Copy AI prompt", Color.FromArgb(55, 65, 81), "Copies the AI prompt for the drive selected under 'Analyze' (paste into Claude Code, Copilot, Cursor, claude.ai)", () => CopyPrompt()));
-            actions.Controls.Add(Btn("Open Claude session", Orange, "Opens Claude Code in " + Program.WorkDir + " with the prompt for the selected drive. Falls back to claude.ai if Claude Code isn't installed.", () => OpenClaude()));
+            actions.Controls.Add(Btn("Copy AI prompt", Orange, "Copies a self-contained AI prompt for the drive selected under 'Analyze'. Paste it into an AI agent that can run commands on this PC (Claude Code, Copilot, Cursor...). The agent downloads the analyzer from GitHub itself.", () => CopyPrompt()));
             actions.Controls.Add(Btn("Refresh", Color.FromArgb(55, 65, 81), "Refresh status", () => RefreshStatus()));
             p.Controls.Add(actions, 2, 0);
             return p;
@@ -229,55 +230,15 @@ namespace CleanYourWindows
             var d = Drive + ":";
             var kind = d.Equals(Environment.GetEnvironmentVariable("SystemDrive") ?? "C:", StringComparison.OrdinalIgnoreCase) ? "system drive" : "data drive";
             body = body.Replace("**Target drive: `C:`** (system drive; for a data drive write `D:` and so on)", "**Target drive: `" + d + "`** (" + kind + ")");
-            return "Working folder: " + Program.WorkDir + " (scripts are in .\\scripts, reports go to .\\reports\\" + Drive + "-drive)\n\n" + body;
+            return body;
         }
 
         private void CopyPrompt()
         {
             Clipboard.SetText(PromptText());
-            Log("AI prompt for drive " + Drive + ": copied. Paste it into Claude Code, Copilot, Cursor or claude.ai.", Green);
+            Log("AI prompt for drive " + Drive + ": copied. Paste it into an AI agent that can run commands on this PC (Claude Code, Copilot agent mode, Cursor...).", Green);
         }
 
-        private static string FindOnPath(params string[] names)
-        {
-            var paths = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').ToList();
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            paths.Add(Path.Combine(home, ".local", "bin"));
-            paths.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm"));
-            foreach (var dir in paths.Where(x => !string.IsNullOrWhiteSpace(x)))
-                foreach (var n in names)
-                {
-                    try { var f = Path.Combine(dir.Trim(), n); if (File.Exists(f)) return f; } catch { }
-                }
-            return null;
-        }
-
-        private void OpenClaude()
-        {
-            var promptFile = Path.Combine(Program.WorkDir, "PROMPT-" + Drive + ".md");
-            File.WriteAllText(promptFile, PromptText());
-            var claude = FindOnPath("claude.exe", "claude.cmd");
-            if (claude == null)
-            {
-                Clipboard.SetText(PromptText());
-                Log("Claude Code not found. Prompt copied; opening claude.ai - paste it there.", Amber);
-                Log("For full local analysis install Claude Code:  irm https://claude.ai/install.ps1 | iex", Muted);
-                Process.Start("https://claude.ai/new");
-                return;
-            }
-            var first = "Read " + Path.GetFileName(promptFile) + " in this folder and follow it exactly.";
-            var ps = "Set-Location -LiteralPath '" + Program.WorkDir.Replace("'", "''") + "'; & '" + claude.Replace("'", "''") + "' '" + first + "'";
-            var wt = FindOnPath("wt.exe");
-            try
-            {
-                if (wt != null)
-                    Process.Start(new ProcessStartInfo(wt, "-d \"" + Program.WorkDir + "\" powershell.exe -NoExit -NoProfile -Command \"" + ps.Replace("\"", "\\\"") + "\"") { UseShellExecute = true });
-                else
-                    Process.Start(new ProcessStartInfo("powershell.exe", "-NoExit -NoProfile -Command \"" + ps.Replace("\"", "\\\"") + "\"") { UseShellExecute = true, WorkingDirectory = Program.WorkDir });
-                Log("Claude Code opened in " + Program.WorkDir + " for drive " + Drive + ":", Orange);
-            }
-            catch (Exception ex) { Log("Could not open Claude Code: " + ex.Message, Red); }
-        }
 
         // ---------------- small helpers ----------------
         private bool Confirm(string msg) => MessageBox.Show(this, msg, "cleanyourwindows", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;

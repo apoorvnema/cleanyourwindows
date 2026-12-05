@@ -171,6 +171,88 @@ function Show-Status {
   "Spotify    : $(Get-SpotifyState)"
 }
 
+# ---------------- Game launcher caches (games and saves are never touched) ----------------
+function Clear-GameLauncherCaches {
+  $f0 = Free
+  Close-App 'steam' 'Steam'; Close-App 'EpicGamesLauncher' 'Epic Games Launcher'; Close-App 'upc' 'Ubisoft Connect'
+  $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -EA 0).SteamPath
+  if ($steam) {
+    $steam = $steam -replace '/', '\'
+    "--- Steam ($steam)"
+    foreach ($s in 'appcache\httpcache', 'depotcache', 'logs', 'dumps') { Clear-Path (Join-Path $steam $s) $true }
+    Clear-Path "$L\Steam\htmlcache" $true
+  }
+  if (Test-Path "$L\EpicGamesLauncher\Saved") {
+    "--- Epic Games Launcher"
+    Get-ChildItem "$L\EpicGamesLauncher\Saved" -Directory -EA 0 | Where-Object { $_.Name -like 'webcache*' } | ForEach-Object { Clear-Path $_.FullName $false }
+    foreach ($s in 'Logs', 'Crashes') { Clear-Path "$L\EpicGamesLauncher\Saved\$s" $true }
+  }
+  $ubi = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Ubisoft\Launcher' -EA 0).InstallDir
+  if ($ubi) {
+    "--- Ubisoft Connect ($ubi)"
+    foreach ($s in 'cache\http', 'logs', 'crashes') { Clear-Path (Join-Path $ubi $s) $true }
+  }
+  "Free space on $env:SystemDrive before $f0, after $(Free)"
+}
+
+# ---------------- WSL / Docker virtual disk compaction ----------------
+# WSL disks (.vhdx) grow but never shrink. This trims free space inside each Linux distro, shuts WSL
+# down, then compacts every disk with diskpart (needs one UAC prompt). Nothing inside the disks is deleted.
+function Get-WslDisks {
+  $list = New-Object System.Collections.Generic.List[object]
+  Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss' -EA 0 | ForEach-Object {
+    $p = Get-ItemProperty $_.PSPath
+    if (-not $p.BasePath) { return }
+    $base = $p.BasePath -replace '^\\\\\?\\', ''
+    $vhd = Join-Path $base $(if ($p.VhdFileName) { $p.VhdFileName } else { 'ext4.vhdx' })
+    if (Test-Path -LiteralPath $vhd) { $list.Add([pscustomobject]@{ Distro = $p.DistributionName; Path = $vhd }) }
+    if ($p.DistributionName -like 'docker-desktop*') {
+      foreach ($d in (Join-Path (Split-Path $base -Parent) 'disk\docker_data.vhdx'), (Join-Path $base 'docker_data.vhdx')) {
+        if (Test-Path -LiteralPath $d) { $list.Add([pscustomobject]@{ Distro = 'docker-desktop (data)'; Path = $d }) }
+      }
+    }
+  }
+  foreach ($d in "$L\Docker\wsl\disk\docker_data.vhdx", "$L\Docker\wsl\data\ext4.vhdx") {
+    if ((Test-Path -LiteralPath $d) -and -not ($list | Where-Object { $_.Path -eq $d })) { $list.Add([pscustomobject]@{ Distro = 'docker-desktop (data)'; Path = $d }) }
+  }
+  $list
+}
+function Compact-WslDisks {
+  if (-not (Get-Command wsl.exe -EA 0)) { "WSL is not installed."; return }
+  $disks = @(Get-WslDisks)
+  if (-not $disks) { "No WSL disks found."; return }
+  "WSL disks found:"
+  $before = @{}
+  foreach ($d in $disks) { $before[$d.Path] = (Get-Item -LiteralPath $d.Path).Length; "  {0,-24} {1,8:N2} GB  {2}" -f $d.Distro, ($before[$d.Path] / 1GB), $d.Path }
+
+  if (Get-Process 'Docker Desktop' -EA 0) {
+    "Closing Docker Desktop (start it again afterwards)..."
+    Get-Process 'Docker Desktop', 'com.docker.backend', 'com.docker.build' -EA 0 | Stop-Process -Force -EA 0; Start-Sleep 3
+  }
+  # Trim unused blocks inside normal distros so compaction can give the space back
+  foreach ($d in $disks | Where-Object { $_.Distro -notlike 'docker-desktop*' }) {
+    "Trimming free space inside $($d.Distro)..."
+    & wsl.exe -d $d.Distro -u root -e sh -c 'fstrim -av 2>/dev/null || true' 2>&1 | ForEach-Object { "$_" -replace "`0", '' } |
+      Where-Object { $_ -and $_ -notmatch 'systemd user session' } | ForEach-Object { "    $_" }
+  }
+  "Shutting down WSL..."; & wsl.exe --shutdown; Start-Sleep 5
+
+  $dp = Join-Path $env:TEMP 'cyw-compact.txt'; $log = Join-Path $env:TEMP 'cyw-compact.log'
+  $lines = foreach ($d in $disks) { "select vdisk file=`"$($d.Path)`""; 'attach vdisk readonly'; 'compact vdisk'; 'detach vdisk' }
+  Set-Content -Path $dp -Value $lines -Encoding ASCII
+  if (Test-Path -LiteralPath $log) { Clear-Content -LiteralPath $log }
+  "Compacting with diskpart (approve the UAC prompt; large disks take a few minutes)..."
+  try {
+    Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList "-NoProfile -Command `"diskpart /s '$dp' *> '$log'`"" -EA Stop
+  } catch { "Cancelled or not allowed: $($_.Exception.Message)"; return }
+  if (Test-Path $log) { Get-Content $log | Where-Object { $_ -match 'successfully|error' } | ForEach-Object { $_.Trim() } | Select-Object -Unique | ForEach-Object { "    $_" } }
+  "Result:"
+  foreach ($d in $disks) {
+    $a = (Get-Item -LiteralPath $d.Path).Length
+    "  {0,-24} {1,8:N2} GB -> {2,8:N2} GB  (freed {3:N2} GB)" -f $d.Distro, ($before[$d.Path] / 1GB), ($a / 1GB), (($before[$d.Path] - $a) / 1GB)
+  }
+}
+
 # ---------------- Read-only drive analysis ----------------
 function Invoke-Analyze {
   $script = Join-Path $PSScriptRoot 'Analyze-PC.ps1'
@@ -191,6 +273,8 @@ function Invoke-Choice($a) {
     '7' { Set-Power 'Power Saver' }
     '8' { Disable-SpotifyUpdate }
     '9' { Enable-SpotifyUpdate }
+    'g' { Clear-GameLauncherCaches }
+    'w' { Compact-WslDisks }
     'a' { Invoke-Analyze }
     's' { Show-Status }
     default { "Unknown choice: $a" }
@@ -207,6 +291,8 @@ while ($true) {
   2  Clean caches + developer caches (npm, pip, yarn, Gradle, Playwright, pnpm, NuGet, Go)
   3  Clean browser caches, ALL profiles (Chrome, Edge, Brave, Vivaldi, Firefox; closes them)
   4  1 + 3 together
+  g  Game launcher caches (Steam, Epic, Ubisoft; games and saves untouched; closes the launchers)
+  w  Compact WSL / Docker disks (finds every distro, trims, shuts WSL down, compacts; one UAC prompt)
   5  MAX PERFORMANCE  (plug in the charger)
   6  NORMAL / Balanced (recommended day to day)
   7  MAX BATTERY

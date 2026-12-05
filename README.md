@@ -6,19 +6,18 @@ Simple, safe, reversible clean-up and tuning for Windows 10/11 laptops and PCs. 
 
 1. Open **[Releases](https://github.com/apoorvnema/cleanyourwindows/releases/latest)** and download **`cleanyourwindows.exe`** (under 100 KB, nothing to install). You don't need the source code.
 2. Double-click it. A window opens with:
-   - **Clean up**: caches, developer caches, browser caches (all profiles), or everything
+   - **Clean up**: caches, developer caches, browser caches (all profiles), everything, **game launcher caches** (Steam, Epic, Ubisoft) and **Compact WSL disks**
    - **Power mode**: max performance, normal, max battery
    - **Spotify auto-update**: block / allow
    - **Analyze a drive**: a read-only report saved to `Documents\cleanyourwindows\reports\<X>-drive\`
-   - **Copy AI prompt**: copies the AI prompt for the selected drive
-   - **Open Claude session**: opens [Claude Code](https://claude.com/claude-code) in `Documents\cleanyourwindows` with that prompt. If Claude Code isn't installed, it copies the prompt and opens claude.ai
+   - **Copy AI prompt**: copies a self-contained prompt for the selected drive. Paste it into any AI agent that can run commands on your PC (Claude Code, Copilot agent mode, Cursor...); the agent downloads the read-only analyzer from this repo by itself
    - live output, plus the current power plan, battery, free space and Spotify state
 3. To use it as a shortcut without the window: `cleanyourwindows.exe 5` runs option 5 (max performance) directly.
 
 Notes:
 - The exe isn't code-signed, so Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**. You can check the file against `SHA256SUMS.txt` on the release page with `Get-FileHash .\cleanyourwindows.exe`.
 - It needs .NET Framework 4.8, which is built into Windows 10 (1903 and later) and Windows 11.
-- The exe contains the same scripts as this repo and writes them to `Documents\cleanyourwindows\scripts\` when it starts.
+- The exe contains the same scripts as this repo and unpacks them to `%LOCALAPPDATA%\cleanyourwindows\<version>\` when it starts. Only your reports go to Documents.
 
 ### Or use the scripts directly
 
@@ -43,6 +42,8 @@ Notes:
 | 2 | Same as 1, plus developer caches: npm, pip, yarn, Gradle, Playwright, pnpm, NuGet, Go | Yes, but they're downloaded again the next time you build |
 | 3 | Clears browser caches in **all profiles** of Chrome, Edge, Brave, Vivaldi and Firefox, and old Chrome "Snapshots" | Yes. **Closes the browser first.** Logins, cookies and history are kept |
 | 4 | 1 and 3 together | |
+| g | **Game launcher caches**: Steam (http/depot cache, logs, dumps, web cache), Epic (web caches, logs), Ubisoft Connect (http cache, logs). Found automatically | Yes. Games, saves and logins are never touched. **Closes the launchers first** |
+| w | **Compact WSL / Docker disks**: finds every WSL distro and the Docker Desktop data disk from the registry, trims free space inside each Linux distro, runs `wsl --shutdown`, then compacts each `.vhdx` with `diskpart` | Yes, nothing inside the disks is deleted. Needs one admin (UAC) prompt; closes Docker Desktop. Big disks take a few minutes |
 | 5 | **Max performance**: High/Ultimate Performance plan, or the "Best performance" power mode | Use it while plugged in |
 | 6 | **Normal**: Balanced | Recommended day to day |
 | 7 | **Max battery**: Power Saver, or the "Best power efficiency" power mode | CPU is slowed to save battery |

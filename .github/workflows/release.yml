@@ -49,7 +49,8 @@ jobs:
           $p = Start-Process ./dist/cleanyourwindows.exe -ArgumentList 's' -Wait -PassThru
           "exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
-          if (-not (Test-Path "$env:USERPROFILE\Documents\cleanyourwindows\scripts\PC-Tools.ps1")) { "scripts not extracted"; exit 1 }
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0-dev' }
+          if (-not (Test-Path "$env:LOCALAPPDATA\cleanyourwindows\$v\PC-Tools.ps1")) { "scripts not extracted"; exit 1 }
 
       - uses: actions/upload-artifact@v6
         with:

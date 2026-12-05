@@ -3,7 +3,7 @@
 // option without the GUI (handy for desktop shortcuts) and prints the result if started from a console.
 //
 // The PowerShell scripts and PROMPT.md are embedded in this exe. On start they are written to
-// Documents\cleanyourwindows\ (scripts\, PROMPT.md); analysis reports go to Documents\cleanyourwindows\reports\.
+// %LOCALAPPDATA%\cleanyourwindows\<version>\ (internal); analysis reports go to Documents\cleanyourwindows\reports\.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -44,14 +44,15 @@ namespace CleanYourWindows
             var plus = Version.IndexOf('+');
             if (plus > 0) Version = Version.Substring(0, plus);
 
-            WorkDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "cleanyourwindows");
-            ScriptsDir = Path.Combine(WorkDir, "scripts");
-            ReportsDir = Path.Combine(WorkDir, "reports");
+            // Scripts are internal to the app (LocalAppData, per version); only reports go to Documents.
+            WorkDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "cleanyourwindows", Version);
+            ScriptsDir = WorkDir;
+            ReportsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "cleanyourwindows", "reports");
             Directory.CreateDirectory(ScriptsDir);
             Directory.CreateDirectory(ReportsDir);
             foreach (var name in Embedded)
             {
-                var target = name.EndsWith(".ps1") ? Path.Combine(ScriptsDir, name) : Path.Combine(WorkDir, name);
+                var target = Path.Combine(ScriptsDir, name);
                 using (var s = asm.GetManifestResourceStream(name))
                 {
                     if (s == null) throw new InvalidOperationException("Missing embedded file " + name);
