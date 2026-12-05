@@ -51,7 +51,7 @@ jobs:
           if ($p.ExitCode -ne 0) { exit 1 }
           if (-not (Test-Path "$env:USERPROFILE\Documents\cleanyourwindows\scripts\PC-Tools.ps1")) { "scripts not extracted"; exit 1 }
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: cleanyourwindows
           path: dist/*
