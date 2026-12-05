@@ -1,0 +1,63 @@
+name: Release
+
+# Push a tag like v1.0.0 to build cleanyourwindows.exe and publish a GitHub Release.
+#   git tag v1.0.0 && git push origin v1.0.0
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Check PowerShell scripts parse (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem scripts\*.ps1) {
+            $e = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            if ($e) { $bad++; $e | ForEach-Object { Write-Host "::error file=$($f.Name),line=$($_.Extent.StartLineNumber)::$($_.Message)" } }
+          }
+          if ($bad) { exit 1 }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0-dev' }
+          dotnet build app/CleanYourWindows.csproj -c Release -p:Version=$v -o out
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item out/cleanyourwindows.exe dist/
+          Compress-Archive -Path scripts, PC-Tools.cmd, Analyze.cmd, README.md, PROMPT.md, LICENSE -DestinationPath dist/cleanyourwindows-scripts.zip
+          Get-ChildItem dist | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Set-Content dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: Smoke test the exe
+        shell: pwsh
+        run: |
+          ./dist/cleanyourwindows.exe s
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cleanyourwindows
+          path: dist/*
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME dist/cleanyourwindows.exe dist/cleanyourwindows-scripts.zip dist/SHA256SUMS.txt `
+            --title "cleanyourwindows $env:GITHUB_REF_NAME" --generate-notes

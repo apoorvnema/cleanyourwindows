@@ -1,9 +1,9 @@
 ﻿<#
-  cleanmywindows - PC-Tools
+  cleanyourwindows - PC-Tools
   Cache cleanup, browser cache cleanup, power mode switch and Spotify auto-update switch.
   Works on any Windows 10/11 PC with Windows PowerShell 5.1 or PowerShell 7. No admin needed.
 
-  Start:   double-click PC-Tools.cmd (repo root), or
+  Start:   run cleanyourwindows.exe (GitHub Releases), double-click PC-Tools.cmd (repo root), or
            powershell -ExecutionPolicy Bypass -File scripts\PC-Tools.ps1 [choice]
   Example: powershell -ExecutionPolicy Bypass -File scripts\PC-Tools.ps1 5     (max performance)
 
@@ -171,6 +171,15 @@ function Show-Status {
   "Spotify    : $(Get-SpotifyState)"
 }
 
+# ---------------- Read-only drive analysis ----------------
+function Invoke-Analyze {
+  $script = Join-Path $PSScriptRoot 'Analyze-PC.ps1'
+  if (-not (Test-Path $script)) { "Analyze-PC.ps1 not found next to PC-Tools.ps1"; return }
+  $d = (Read-Host "Drive letter to analyze (Enter = $env:SystemDrive)").Trim().TrimEnd(':')
+  if (-not $d) { $d = $env:SystemDrive.TrimEnd(':') }
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -Drive $d
+}
+
 function Invoke-Choice($a) {
   switch ($a) {
     '1' { Clear-UserCaches }
@@ -182,6 +191,7 @@ function Invoke-Choice($a) {
     '7' { Set-Power 'Power Saver' }
     '8' { Disable-SpotifyUpdate }
     '9' { Enable-SpotifyUpdate }
+    'a' { Invoke-Analyze }
     's' { Show-Status }
     default { "Unknown choice: $a" }
   }
@@ -189,7 +199,7 @@ function Invoke-Choice($a) {
 
 if ($Action) { Invoke-Choice $Action.ToLower(); return }
 while ($true) {
-  Write-Host "`n================ cleanmywindows: PC Tools ================" -ForegroundColor Cyan
+  Write-Host "`n================ cleanyourwindows: PC Tools ================" -ForegroundColor Cyan
   Show-Status
   Write-Host @"
 
@@ -201,6 +211,7 @@ while ($true) {
   6  NORMAL / Balanced (recommended day to day)
   7  MAX BATTERY
   8  Spotify auto-update: BLOCK      9  Spotify auto-update: ALLOW
+  a  ANALYZE a drive (read-only report, changes nothing)
   s  Refresh status                  q  Quit
 "@
   $c = (Read-Host 'Choose').Trim().ToLower()

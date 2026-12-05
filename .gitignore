@@ -17,3 +17,10 @@ desktop.ini
 .vscode/
 .idea/
 *.tmp
+
+# Build output
+app/bin/
+app/obj/
+out/
+dist/
+*.exe

@@ -1,6 +1,15 @@
-# cleanmywindows
+# cleanyourwindows
 
 Simple, safe, reversible clean-up and tuning for Windows 10/11 laptops and PCs. Plain PowerShell, no installs, no admin needed for the everyday tools.
+
+## Fastest way: download the exe
+
+1. Open **[Releases](https://github.com/apoorvnema/cleanyourwindows/releases/latest)** and download **`cleanyourwindows.exe`** (about 40 KB).
+2. Double-click it. The menu below opens. You don't need to download the code.
+   - Run one action directly: `cleanyourwindows.exe 5` (for example in a desktop shortcut).
+   - Analysis reports are saved to `Documents\cleanyourwindows\reports\<X>-drive\`.
+   - The exe isn't code-signed, so Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**. You can check the file against `SHA256SUMS.txt` on the release page: `Get-FileHash .\cleanyourwindows.exe`.
+   - It needs .NET Framework 4.8, which is built into Windows 10 (1903 and later) and Windows 11.
 
 - **`Analyze.cmd`**: a **read-only** health report for any drive (space hogs, big files, duplicates, caches, startup apps, background services, ads settings, preinstalled apps). It changes nothing.
 - **`PC-Tools.cmd`**: a one-click menu to clear caches, clear browser caches across all profiles, switch between max performance, normal and max battery, and block or allow Spotify auto-update.
@@ -12,7 +21,7 @@ Simple, safe, reversible clean-up and tuning for Windows 10/11 laptops and PCs. 
 
 ## Quick start
 
-1. **Download.** Use **Code → Download ZIP** and extract it anywhere (for example `D:\Tools\cleanmywindows`), or `git clone` the repo.
+1. **Download.** Use **Code → Download ZIP** and extract it anywhere (for example `D:\Tools\cleanyourwindows`), or `git clone` the repo.
 2. **Check your PC (read-only).** Double-click **`Analyze.cmd`** and press **Enter** for the system drive (C:), or type another drive letter such as `D`.
    The report is saved to `reports\C-drive\analysis-<PC>-<date>.md`. Open it in any Markdown viewer, VS Code or Notepad.
 3. **Clean up and tune.** Double-click **`PC-Tools.cmd`**:
@@ -27,6 +36,7 @@ Simple, safe, reversible clean-up and tuning for Windows 10/11 laptops and PCs. 
 | 6 | **Normal**: Balanced | Recommended day to day |
 | 7 | **Max battery**: Power Saver, or the "Best power efficiency" power mode | CPU is slowed to save battery |
 | 8 / 9 | Spotify desktop app auto-update: **block** / **allow** | Allow it now and then for security fixes |
+| a | **Analyze** a drive: read-only Markdown report (same as `Analyze.cmd`) | Read-only |
 | s | Status: power plan, battery, free space on every drive, Spotify | Read-only |
 
 You can also run a single action without the menu, for example from a desktop shortcut: `PC-Tools.cmd 5`.
@@ -58,13 +68,15 @@ ASUS Armoury Crate, Lenovo Vantage, Dell Power Manager, HP Command Center, MSI C
 ## Folder layout
 
 ```
-cleanmywindows/
+cleanyourwindows/
 ├─ PC-Tools.cmd          one-click menu (runs scripts/PC-Tools.ps1)
 ├─ Analyze.cmd           read-only report for a drive (runs scripts/Analyze-PC.ps1)
 ├─ PROMPT.md             starting prompt for an AI agent
 ├─ scripts/
 │  ├─ PC-Tools.ps1
 │  └─ Analyze-PC.ps1
+├─ app/                  cleanyourwindows.exe source (C#, embeds the scripts)
+├─ .github/workflows/    release.yml: builds the exe when a v* tag is pushed
 └─ reports/              YOUR results, one folder per drive. Git-ignored, stays private
    ├─ C-drive/
    └─ D-drive/
@@ -81,9 +93,21 @@ cleanmywindows/
 - Power: pick another option, or use Settings → System → Power & battery.
 - Spotify: option 9.
 
+## Making a release (maintainers)
+```
+git tag v1.0.1
+git push origin v1.0.1
+```
+GitHub Actions checks that the scripts parse in Windows PowerShell 5.1, builds `cleanyourwindows.exe` with the scripts embedded, runs it once as a smoke test, and publishes a release with the exe, a scripts ZIP and SHA256 checksums.
+
+Build locally: `dotnet build app/CleanYourWindows.csproj -c Release -p:Version=1.0.0` (any .NET 6+ SDK).
+
 ## Contributing
 Issues and pull requests are welcome. Keep scripts:
 - **safe by default**: caches only, never user data
 - **reversible**
 - **compatible with Windows PowerShell 5.1**, so no `?:`, `??` or other PowerShell 7-only syntax
 - **generic**: no hard-coded usernames, drive letters or vendor-only paths without a fallback
+
+## License
+[MIT](LICENSE) © 2026 Apoorv Nema

@@ -1,5 +1,5 @@
 ﻿<#
-  cleanmywindows - Analyze-PC  (READ-ONLY: changes nothing)
+  cleanyourwindows - Analyze-PC  (READ-ONLY: changes nothing)
   Writes a Markdown report for one drive to  reports\<X>-drive\analysis-<COMPUTER>-<date>.md
 
   powershell -ExecutionPolicy Bypass -File scripts\Analyze-PC.ps1              # system drive (C:), full PC checks
@@ -16,8 +16,9 @@ $ErrorActionPreference = 'SilentlyContinue'
 $Drive = $Drive.TrimEnd(':', '\').ToUpper(); $Root = "${Drive}:\"
 if (-not (Test-Path $Root)) { Write-Error "Drive $Root not found"; exit 1 }
 $IsSystem = ($Root -eq ($env:SystemDrive.TrimEnd('\') + '\'))
-$Repo = Split-Path -Parent $PSScriptRoot
-$OutDir = Join-Path $Repo "reports\$Drive-drive"; New-Item -ItemType Directory -Force $OutDir | Out-Null
+# Reports go to <repo>\reports, or to $env:CYW_REPORTS when set (the .exe uses Documents\cleanyourwindows\reports)
+$ReportsRoot = if ($env:CYW_REPORTS) { $env:CYW_REPORTS } else { Join-Path (Split-Path -Parent $PSScriptRoot) 'reports' }
+$OutDir = Join-Path $ReportsRoot "$Drive-drive"; New-Item -ItemType Directory -Force $OutDir | Out-Null
 $Out = Join-Path $OutDir ("analysis-{0}-{1:yyyy-MM-dd}.md" -f $env:COMPUTERNAME, (Get-Date))
 $md = New-Object System.Collections.Generic.List[string]
 function Add([string]$s = '') { $md.Add($s) }
@@ -227,3 +228,4 @@ Add '---'; Add
 Add 'Next step: review this file, decide what to change, then use `PC-Tools.cmd` for cleanup/power, or give this report and `PROMPT.md` to an AI agent.'
 [IO.File]::WriteAllLines($Out, $md, (New-Object System.Text.UTF8Encoding $false))
 Write-Host "Report written: $Out" -ForegroundColor Green
+if ($env:CYW_OPEN_REPORT -eq '1') { Start-Process explorer.exe "/select,`"$Out`"" }

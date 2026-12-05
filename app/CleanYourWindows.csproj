@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- .NET Framework 4.8 is built into Windows 10 (1903+) and Windows 11: no runtime to install, tiny exe -->
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>cleanyourwindows</AssemblyName>
+    <RootNamespace>CleanYourWindows</RootNamespace>
+    <Version>0.0.0-dev</Version>
+    <Product>cleanyourwindows</Product>
+    <Company>Apoorv Nema</Company>
+    <Copyright>Copyright (c) 2026 Apoorv Nema. MIT License.</Copyright>
+    <Description>Safe cleanup, power mode and drive analysis menu for Windows</Description>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\scripts\PC-Tools.ps1" LogicalName="PC-Tools.ps1" />
+    <EmbeddedResource Include="..\scripts\Analyze-PC.ps1" LogicalName="Analyze-PC.ps1" />
+  </ItemGroup>
+
+</Project>
