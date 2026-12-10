@@ -30,6 +30,7 @@ namespace CleanYourWindows
 
             if (args.Length > 0) return RunHeadless(args[0]);
 
+            Updater.CleanupAfterUpdate();
             if (Environment.OSVersion.Version.Major >= 6) SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

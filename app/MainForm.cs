@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace CleanYourWindows
@@ -29,6 +30,8 @@ namespace CleanYourWindows
         private readonly Label _busy = new Label();
         private readonly ToolTip _tips = new ToolTip { AutoPopDelay = 15000, InitialDelay = 300 };
         private bool _running;
+        private Button _update;
+        private Updater.Release _latest;
         private readonly float _scale;
         private int S(int v) => (int)Math.Round(v * _scale);
 
@@ -94,7 +97,7 @@ namespace CleanYourWindows
             body.Controls.Add(BuildLog(), 1, 0);
             root.Controls.Add(BuildFooter(), 0, 2);
 
-            Shown += (s, e) => { Log("Ready. Reports are saved to " + Program.ReportsDir, Muted); RefreshStatus(); };
+            Shown += (s, e) => { Log("Ready. Reports are saved to " + Program.ReportsDir, Muted); RefreshStatus(); CheckForUpdates(false); };
         }
 
         // ---------------- layout helpers ----------------
@@ -112,6 +115,9 @@ namespace CleanYourWindows
             _status.Margin = new Padding(30, 2, 10, 0); _status.Text = "Reading status...";
             p.Controls.Add(_status, 1, 0);
             var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Header, Anchor = AnchorStyles.Right, Margin = new Padding(0) };
+            _update = Btn("Update", Green, "A new version is available", () => StartUpdate());
+            _update.Visible = false;
+            actions.Controls.Add(_update);
             actions.Controls.Add(Btn("Copy AI prompt", Orange, "Copies a self-contained AI prompt for the drive selected under 'Analyze'. Paste it into an AI agent that can run commands on this PC (Claude Code, Copilot, Cursor...). The agent downloads the analyzer from GitHub itself.", () => CopyPrompt()));
             actions.Controls.Add(Btn("Refresh", Color.FromArgb(55, 65, 81), "Refresh status", () => RefreshStatus()));
             p.Controls.Add(actions, 2, 0);
@@ -140,6 +146,9 @@ namespace CleanYourWindows
             var link = new LinkLabel { Text = "github.com/apoorvnema/cleanyourwindows", AutoSize = true, Margin = new Padding(30, 0, 0, 0), LinkColor = Blue };
             link.LinkClicked += (s, e) => Process.Start("https://github.com/apoorvnema/cleanyourwindows");
             p.Controls.Add(link);
+            var check = new LinkLabel { Text = "Check for updates", AutoSize = true, Margin = new Padding(30, 0, 0, 0), LinkColor = Blue };
+            check.LinkClicked += (s, e) => CheckForUpdates(true);
+            p.Controls.Add(check);
             p.Controls.Add(new Label { Text = "MIT License - Apoorv Nema", AutoSize = true, ForeColor = Muted, Margin = new Padding(30, 0, 0, 0) });
             return p;
         }
@@ -239,6 +248,59 @@ namespace CleanYourWindows
             Log("AI prompt for drive " + Drive + ": copied. Paste it into an AI agent that can run commands on this PC (Claude Code, Copilot agent mode, Cursor...).", Green);
         }
 
+        // ---------------- updates ----------------
+        private void CheckForUpdates(bool manual)
+        {
+            if (!manual && Updater.Current == null) return; // dev build
+            if (manual) Log("Checking for updates...", Muted);
+            Task.Run(() => { try { return Updater.GetLatest(); } catch (Exception ex) { if (manual) BeginInvoke((Action)(() => Log("Update check failed: " + ex.Message, Amber))); return null; } })
+                .ContinueWith(t => BeginInvoke((Action)(() =>
+                {
+                    var r = t.Result;
+                    if (r == null) return;
+                    if (Updater.Current == null) { Log("Development build " + Program.Version + "; the latest release is " + r.Tag + ".", Muted); return; }
+                    if (!Updater.IsNewer(r)) { if (manual) Log("You have the latest version (" + Program.Version + ").", Green); return; }
+                    _latest = r;
+                    _update.Text = "Update to " + r.Tag;
+                    _tips.SetToolTip(_update, (Updater.IsInstalled ? "Downloads and runs the new installer" : "Replaces this exe with the new version") + ", then restarts the app.");
+                    _update.Visible = true;
+                    Log("Version " + r.Tag + " is available (you have " + Program.Version + "). Click 'Update to " + r.Tag + "' at the top right.", Green);
+                    if (manual || !Updater.AlreadyAsked(r))
+                    {
+                        Updater.MarkAsked(r);
+                        if (MessageBox.Show(this, "cleanyourwindows " + r.Tag + " is available (you have " + Program.Version + ").\n\nUpdate now? The app restarts by itself.",
+                                "cleanyourwindows update", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                            StartUpdate();
+                    }
+                })));
+        }
+
+        private void StartUpdate()
+        {
+            var r = _latest;
+            if (r == null) return;
+            if (_running) { Log("Please wait, something is still running.", Amber); return; }
+            _running = true; SetBusy("Updating to " + r.Tag + "..."); _update.Enabled = false;
+            Task.Run(() =>
+            {
+                try
+                {
+                    if (Updater.Apply(r, msg => BeginInvoke((Action)(() => Log(msg, Blue)))))
+                        BeginInvoke((Action)(() => Application.Exit()));
+                }
+                catch (Exception ex)
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        _running = false; SetBusy("Idle"); _update.Enabled = true;
+                        Log("Update failed: " + ex.Message, Red);
+                        if (MessageBox.Show(this, "The update failed:\n" + ex.Message + "\n\nOpen the release page to download it yourself?", "cleanyourwindows update",
+                                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                            Process.Start(r.PageUrl);
+                    }));
+                }
+            });
+        }
 
         // ---------------- small helpers ----------------
         private bool Confirm(string msg) => MessageBox.Show(this, msg, "cleanyourwindows", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;

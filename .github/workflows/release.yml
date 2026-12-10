@@ -1,6 +1,7 @@
 name: Release
 
-# Push a tag like v1.0.0 to build cleanyourwindows.exe and publish a GitHub Release.
+# Push a tag like v1.0.0 to build cleanyourwindows.exe (portable) and cleanyourwindows-setup.exe (installer)
+# and publish a GitHub Release. The app's updater reads the latest release and SHA256SUMS.txt.
 #   git tag v1.0.0 && git push origin v1.0.0
 on:
   push:
@@ -39,6 +40,22 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item out/cleanyourwindows.exe dist/
           Compress-Archive -Path scripts, PC-Tools.cmd, Analyze.cmd, README.md, PROMPT.md, LICENSE -DestinationPath dist/cleanyourwindows-scripts.zip
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0' }
+          & $iscc "/DAppVersion=$v" installer/cleanyourwindows.iss
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Checksums
+        shell: pwsh
+        run: |
           Get-ChildItem dist | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Set-Content dist/SHA256SUMS.txt
           Get-Content dist/SHA256SUMS.txt
 
@@ -52,6 +69,19 @@ jobs:
           $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0-dev' }
           if (-not (Test-Path "$env:LOCALAPPDATA\cleanyourwindows\$v\PC-Tools.ps1")) { "scripts not extracted"; exit 1 }
 
+      - name: Smoke test the installer
+        shell: pwsh
+        run: |
+          $p = Start-Process ./dist/cleanyourwindows-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          "setup exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+          $dir = "$env:LOCALAPPDATA\Programs\cleanyourwindows"
+          foreach ($f in 'cleanyourwindows.exe', 'unins000.exe') { if (-not (Test-Path "$dir\$f")) { "missing $f"; exit 1 } }
+          $p = Start-Process "$dir\cleanyourwindows.exe" -ArgumentList 's' -Wait -PassThru
+          "installed exe exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+          Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+
       - uses: actions/upload-artifact@v6
         with:
           name: cleanyourwindows
@@ -63,5 +93,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME dist/cleanyourwindows.exe dist/cleanyourwindows-scripts.zip dist/SHA256SUMS.txt `
+          gh release create $env:GITHUB_REF_NAME dist/cleanyourwindows.exe dist/cleanyourwindows-setup.exe dist/cleanyourwindows-scripts.zip dist/SHA256SUMS.txt `
             --title "cleanyourwindows $env:GITHUB_REF_NAME" --generate-notes

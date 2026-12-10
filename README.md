@@ -4,8 +4,12 @@ Simple, safe, reversible clean-up and tuning for Windows 10/11 laptops and PCs. 
 
 ## Fastest way: download the app
 
-1. Open **[Releases](https://github.com/apoorvnema/cleanyourwindows/releases/latest)** and download **`cleanyourwindows.exe`** (under 100 KB, nothing to install). You don't need the source code.
-2. Double-click it. A window opens with:
+1. Open **[Releases](https://github.com/apoorvnema/cleanyourwindows/releases/latest)** and download one of:
+   - **`cleanyourwindows-setup.exe`**: installer. Installs for your user only (no admin), adds a Start menu entry and an optional desktop icon, and can be removed from *Settings → Apps*.
+   - **`cleanyourwindows.exe`**: portable, nothing to install. Put it anywhere and double-click it.
+
+   You don't need the source code.
+2. Open it. A window opens with:
    - **Clean up**: caches, developer caches, browser caches (all profiles), everything, **game launcher caches** (Steam, Epic, Ubisoft) and **Compact WSL disks**
    - **Power mode**: max performance, normal, max battery
    - **Spotify auto-update**: block / allow
@@ -14,8 +18,15 @@ Simple, safe, reversible clean-up and tuning for Windows 10/11 laptops and PCs. 
    - live output, plus the current power plan, battery, free space and Spotify state
 3. To use it as a shortcut without the window: `cleanyourwindows.exe 5` runs option 5 (max performance) directly.
 
+### Updates
+Both versions update themselves from this repo's GitHub Releases. When a new version is out, the app asks once and shows an **Update to vX** button at the top right; the footer also has **Check for updates**.
+- **Installed**: it downloads the new `cleanyourwindows-setup.exe`, runs it silently and restarts.
+- **Portable**: it downloads the new `cleanyourwindows.exe` next to the current one, swaps them and restarts. If the folder isn't writable, it offers the release page instead.
+
+Every download is checked against the release's `SHA256SUMS.txt` before it is used.
+
 Notes:
-- The exe isn't code-signed, so Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**. You can check the file against `SHA256SUMS.txt` on the release page with `Get-FileHash .\cleanyourwindows.exe`.
+- The exe and installer aren't code-signed, so Windows SmartScreen may say *"Windows protected your PC"*. Click **More info → Run anyway**. You can check the file against `SHA256SUMS.txt` on the release page with `Get-FileHash .\cleanyourwindows.exe`.
 - It needs .NET Framework 4.8, which is built into Windows 10 (1903 and later) and Windows 11.
 - The exe contains the same scripts as this repo and unpacks them to `%LOCALAPPDATA%\cleanyourwindows\<version>\` when it starts. Only your reports go to Documents.
 
@@ -88,7 +99,8 @@ cleanyourwindows/
 │  ├─ PC-Tools.ps1
 │  └─ Analyze-PC.ps1
 ├─ app/                  cleanyourwindows.exe source (C# WinForms, .NET Framework 4.8; embeds the scripts and PROMPT.md)
-├─ .github/workflows/    release.yml: builds the exe when a v* tag is pushed
+├─ installer/            Inno Setup script for cleanyourwindows-setup.exe
+├─ .github/workflows/    release.yml: builds the exe and the installer when a v* tag is pushed
 └─ reports/              YOUR results, one folder per drive. Git-ignored, stays private
    ├─ C-drive/
    └─ D-drive/
@@ -110,9 +122,9 @@ cleanyourwindows/
 git tag v1.0.1
 git push origin v1.0.1
 ```
-GitHub Actions checks that the scripts parse in Windows PowerShell 5.1, builds `cleanyourwindows.exe` with the scripts embedded, runs it once as a smoke test, and publishes a release with the exe, a scripts ZIP and SHA256 checksums.
+GitHub Actions checks that the scripts parse in Windows PowerShell 5.1, builds `cleanyourwindows.exe` with the scripts embedded, builds `cleanyourwindows-setup.exe` with Inno Setup, smoke-tests both, and publishes a release with the exe, the installer, a scripts ZIP and SHA256 checksums. Installed and portable copies pick the new release up through their updater.
 
-Build locally: `dotnet build app/CleanYourWindows.csproj -c Release -p:Version=1.0.0` (any .NET 6+ SDK).
+Build locally: `dotnet build app/CleanYourWindows.csproj -c Release -p:Version=1.0.0` (any .NET 6+ SDK). For the installer, copy the exe to `dist\` and run `iscc /DAppVersion=1.0.0 installer\cleanyourwindows.iss` ([Inno Setup 6](https://jrsoftware.org/isinfo.php)).
 
 ## Contributing
 Issues and pull requests are welcome. Keep scripts:
